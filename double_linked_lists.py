@@ -1,172 +1,117 @@
-"""
-Brian Ward
-/25/06/2014/
+"""Doubly linked list with constant-time edits around a node.
 
-edit Double linked list to make it a double linked list
-
-
+Original implementation by Brian Ward (2014).
 """
 
 
-class Double_Linked_List():
+class Double_Linked_List:
+    """A doubly linked list with forward and reverse value iteration."""
 
-    # private class for nodes of linked list
-    class __DLLNode():
-        # add new parameter
-        def __init__(self, store, next_node, previous_node):
+    class _Node:
+        def __init__(self, store, next_node, previous_node, owner):
             self.store = store
             self.next = next_node
-            # add in a reference to previous node
             self.previous = previous_node
+            self._owner = owner
 
         def __str__(self):
             return str(self.store)
 
-# constructor
     def __init__(self):
         self.head = None
         self.tail = None
-        # saves us iterating over the list each time we want length, O(1)
         self.length = 0
+        self._owner = object()
 
-# returns the length of the list
     def __len__(self):
         return self.length
 
-# __str__ over the list
-    def __str__(self):
+    def __iter__(self):
         node = self.head
-        output = '['
         while node is not None:
-            store = node.store
-            try:
-                store = str(store)
-            except ValueError:
-                store = store
-            output = output + ' ' + store
+            yield node.store
             node = node.next
-        return (output + ' ]')
 
-# check whether the list is empty
+    def __reversed__(self):
+        node = self.tail
+        while node is not None:
+            yield node.store
+            node = node.previous
+
+    def __str__(self):
+        return "[" + "".join(" " + str(value) for value in self) + " ]"
+
     def isEmpty(self):
-        return self.length == 0
+        return not self
 
-# to add a new node after an existing node
-    def insert_node(self,  store, node):
-        new_node = Double_Linked_List.__DLLNode(store, node.next, node)
-        node.next = new_node
-        if self.tail == node:
+    def _require_node(self, node):
+        if not isinstance(node, self._Node) or node._owner is not self._owner:
+            raise ValueError("node does not belong to this list")
+
+    def _insert_between(self, store, previous, following):
+        new_node = self._Node(store, following, previous, self._owner)
+        if previous is None:
+            self.head = new_node
+        else:
+            previous.next = new_node
+        if following is None:
             self.tail = new_node
-        self.length = self.length + 1
+        else:
+            following.previous = new_node
+        self.length += 1
         return new_node
 
-# add a node at the start of the list
+    def insert_node(self, store, node):
+        """Insert a value after an existing node and return the new node."""
+        self._require_node(node)
+        return self._insert_between(store, node, node.next)
+
     def insert_start_of_list(self, store):
-        # previous will be none for start of list
-        new_node = Double_Linked_List.__DLLNode(store, self.head, None)
-        self.head = new_node
-        if self.tail is None:
-            self.tail = new_node
-        # print('self.head', self.head)
-        self.length = self.length + 1
-        # print('self.length start', self.length)
-        return new_node
+        """Prepend a value and return its node."""
+        return self._insert_between(store, None, self.head)
 
-# add a node at the end of the list
     def insert_end_of_list(self, store):
-        if self.tail is None:
-            # the old self.tail becomes the previous node
-            new_node = Double_Linked_List.__DLLNode(store, None, self.tail)
-            self.tail = new_node
-            if self.head is None:
-                self.head = self.tail
-            self.length = self.length + 1
-        else:
-            new_node = self.insert_node(store, self.tail)
-        return new_node
+        """Append a value and return its node."""
+        return self._insert_between(store, self.tail, None)
 
-# remove a node that follows a particular node from the list
-    def remove_following_node(self, node):
-        if node.next is None:
-            self.tail = node
-            self.length = self.length - 1
-            return
-        # the following nodes previous must be edited
-        # also add a check thats its not the head
-        if node.next.next is not None:
-            node.next = node.next.next
-            # set the nodes previous correctly
-            node.next.next.previous = node
-        else:
-            self.tail = node
-            node.next = None
-        self.length = self.length - 1
-
-# remove the node before a selected node
-    def remove_previous_node(self, node):
+    def _unlink(self, node):
         if node.previous is None:
-            self.head = node
-            self.length = self.length - 1
-            return
-        if node.previous.previous is not None:
-            node.previous = node.previous.previous
-            # set the nodes previous correctly
-            node.previous.previous.next = node
+            self.head = node.next
         else:
-            self.head = node
-            node.previous = None
-        self.length = self.length - 1
+            node.previous.next = node.next
+        if node.next is None:
+            self.tail = node.previous
+        else:
+            node.next.previous = node.previous
+        node.next = node.previous = None
+        node._owner = None
+        self.length -= 1
 
-# remove a node from the beginning of a list
+    def remove_following_node(self, node):
+        """Remove the node after an existing node."""
+        self._require_node(node)
+        if node.next is None:
+            raise IndexError("no node follows this node")
+        self._unlink(node.next)
+
+    def remove_previous_node(self, node):
+        """Remove the node before an existing node."""
+        self._require_node(node)
+        if node.previous is None:
+            raise IndexError("no node precedes this node")
+        self._unlink(node.previous)
+
     def remove_start_of_list(self):
-        # as it is the new start of the list it must have
-        # a previous with a value of none
-        # cHeck that the list isnt just one element long
-        if self.head.next is None:
-            self.head = None
-        else:
-            self.head = self.head.next
-            self.head.previous = None
+        """Remove the first node."""
+        if self.head is None:
+            raise IndexError("cannot remove from an empty list")
+        self._unlink(self.head)
 
-        self.length = self.length - 1
-
-# #iterative solution to reversal of the list, it uses 3 'pointers'
-#     def reverse_list_iterative(self):
-#         if self.head == 0 or self.tail == 0:
-#             return
-#         pointera = self.head
-#         pointerb = pointera.next
-#         pointerc = pointerb.next
-#         pointera.next = None
-#         pointerb.next = pointera
-#         pointera = pointerb
-#         while pointerc != None:
-#             pointerb = pointerc
-#             pointerc = pointerc.next
-#             pointerb.next = pointera
-#             pointera = pointerb
-#         self.head = pointerb
-# 
-# #calls recursive solution to reversal of the list on the start of a list
-#     def recursive_algo(self):
-#         self._recursive_algo(self.head)
-# 
-# #recursive solution
-#     def _recursive_algo(self, node):
-#         if node != None:
-#             right = node.next
-#             if node != self.head:
-#                 node.next = self.head
-#                 self.head = node
-#             else:
-#                 node.next = None
-#             self._recursive_algo(right)
-
-# find the node with a given value stored in it
     def find_value(self, value):
+        """Return the first node equal to value, or None if it is absent."""
         node = self.head
         while node is not None:
             if node.store == value:
                 return node
             node = node.next
-        return node
+        return None
